@@ -1,0 +1,113 @@
+import pandas as pd
+import matplotlib.pyplot as plt
+import os
+
+# =========================
+# FILE PATH
+# =========================
+file = r"C:\Users\ScarlettManley\OneDrive - Bluemethane\R&D - 061-Brutus - 061-Brutus\1.Design\7.Test_And_Evaluation\Database\Hydroponics database\Copy of hydroponic and horiba data.xlsx"
+
+# =========================
+# OUTPUT FOLDER
+# =========================
+output_folder = r"C:\Users\ScarlettManley\OneDrive - Bluemethane\R&D - 061-Brutus - 061-Brutus\1.Design\7.Test_And_Evaluation\Lab note\Real time data\Hydroponics kit\graphs_output"
+os.makedirs(output_folder, exist_ok=True)
+
+print("Graphs will be saved here:")
+print(output_folder)
+
+# =========================
+# LOAD DATA
+# =========================
+hydro_raw = pd.read_excel(file, sheet_name="Hydroponics_raw")
+horiba_raw = pd.read_excel(file, sheet_name="Horiba_raw")
+
+# =========================
+# CLEAN COLUMNS
+# =========================
+hydro_raw.columns = hydro_raw.columns.str.strip().str.lower().str.replace(" ", "_")
+horiba_raw.columns = horiba_raw.columns.str.strip().str.lower().str.replace(" ", "_")
+
+# =========================
+# FIX TIME
+# =========================
+hydro_raw["timestamp"] = pd.to_datetime(hydro_raw["timestamp"], errors="coerce")
+
+horiba_raw["timestamp"] = pd.to_datetime(
+    horiba_raw["date"].astype(str) + " " + horiba_raw["time"].astype(str),
+    errors="coerce"
+)
+
+horiba_raw = horiba_raw.dropna(subset=["timestamp"])
+
+# =========================
+# COLOURS
+# =========================
+bm_dark = "#203060"
+bm_light = "#DBEFF6"
+bm_accent = "#00BCDB"
+
+# =========================
+# LOOP THROUGH EXPERIMENTS
+# =========================
+experiments = hydro_raw["experiment"].dropna().unique()
+
+for exp in experiments:
+    hydro_exp = hydro_raw[hydro_raw["experiment"] == exp].copy()
+    horiba_exp = horiba_raw[horiba_raw["experiment_id"] == exp].copy()
+
+    if hydro_exp.empty or horiba_exp.empty:
+        print(f"Skipped {exp} - missing hydro or horiba data")
+        continue
+
+    hydro_exp["time_elapsed"] = (
+        hydro_exp["timestamp"] - hydro_exp["timestamp"].min()
+    ).dt.total_seconds() / 60
+
+    horiba_exp["time_elapsed"] = (
+        horiba_exp["timestamp"] - horiba_exp["timestamp"].min()
+    ).dt.total_seconds() / 60
+
+    plt.figure(figsize=(10, 6))
+
+    for stream, color in zip(["inlet", "outlet"], [bm_dark, bm_accent]):
+        subset = hydro_exp[hydro_exp["stream"] == stream]
+        plt.plot(
+            subset["time_elapsed"],
+            subset["ph_in"],
+            color=color,
+            linewidth=2,
+            label=f"Hydro {stream}"
+        )
+
+    for stream, marker in zip(["inlet", "outlet"], ["^", "s"]):
+        subset = horiba_exp[horiba_exp["stream"] == stream]
+        plt.scatter(
+            subset["time_elapsed"],
+            subset["ph"],
+            color="black",
+            marker=marker,
+            s=100,
+            label=f"Horiba {stream}"
+        )
+
+    plt.ylim(6, 14)
+    plt.yticks(range(6, 15, 1))
+    plt.xlabel("Time elapsed (minutes)")
+    plt.ylabel("pH")
+
+    plt.text(
+        -0.1, 1.1,
+        f"{exp}",
+        transform=plt.gca().transAxes,
+        fontsize=12,
+        bbox=dict(facecolor=bm_light)
+    )
+
+    plt.legend()
+
+    save_path = os.path.join(output_folder, f"{exp}_pH_plot.png")
+    plt.savefig(save_path, dpi=300, bbox_inches="tight")
+    plt.close()
+
+    print(f"Saved: {save_path}")
